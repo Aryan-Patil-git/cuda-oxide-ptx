@@ -1,0 +1,56 @@
+//
+// vector_add.ptx - hand-written PTX kernel (no nvcc required).
+//
+//   c[i] = a[i] + b[i]   for i in [0, n)
+//
+// Parameters (passed by value through cuLaunchKernel):
+//   a, b : device pointers to n f32 values (read-only)
+//   c    : device pointer to n f32 values (write-only)
+//   n    : number of elements (u32)
+//
+// Any launch geometry works: threads whose global index is >= n return
+// immediately, so n does not need to be a multiple of the block size.
+// The driver JIT compiles this for the architecture of the current GPU
+// (for example sm_89 on Ada / RTX 40 series).
+//
+
+.version 8.0
+.target sm_80
+.address_size 64
+
+.visible .entry vector_add(
+    .param .u64 a,
+    .param .u64 b,
+    .param .u64 c,
+    .param .u32 n
+)
+{
+    .reg .pred %p<2>;
+    .reg .b32  %r<8>;
+    .reg .b64  %rd<8>;
+    .reg .f32  %f<4>;
+
+    ld.param.u32 %r1, [n];                 // n
+    mov.u32      %r2, %ctaid.x;            // blockIdx.x
+    mov.u32      %r3, %ntid.x;             // blockDim.x
+    mov.u32      %r4, %tid.x;              // threadIdx.x
+    mad.lo.u32   %r2, %r2, %r3, %r4;       // i = blockIdx.x * blockDim.x + threadIdx.x
+    setp.ge.u32  %p1, %r2, %r1;            // i >= n ?
+    @%p1 bra.uni L_done;                   // out-of-range tail threads exit
+
+    ld.param.u64 %rd1, [a];                // base pointer of a
+    ld.param.u64 %rd2, [b];                // base pointer of b
+    ld.param.u64 %rd3, [c];                // base pointer of c
+    mul.wide.u32 %rd4, %r2, 4;             // byte offset = i * sizeof(f32)
+    add.u64      %rd1, %rd1, %rd4;         // &a[i]
+    add.u64      %rd2, %rd2, %rd4;         // &b[i]
+    add.u64      %rd3, %rd3, %rd4;         // &c[i]
+
+    ld.global.f32 %f1, [%rd1];             // a[i]
+    ld.global.f32 %f2, [%rd2];             // b[i]
+    add.f32       %f3, %f1, %f2;           // a[i] + b[i]
+    st.global.f32 [%rd3], %f3;             // c[i] = result
+
+L_done:
+    ret;
+}

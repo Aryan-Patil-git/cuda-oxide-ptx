@@ -1,5 +1,7 @@
 # cuda-oxide-ptx
 
+[![CI](https://github.com/Aryan-Patil-git/cuda-oxide-ptx/actions/workflows/ci.yml/badge.svg)](https://github.com/Aryan-Patil-git/cuda-oxide-ptx/actions/workflows/ci.yml)
+
 A safe Rust layer over the **CUDA Driver API** for loading, validating, JIT-compiling and launching raw **PTX** kernels.
 
 - **No CUDA toolkit required.** The crate never links against `libcuda`/`cudart` at build time. It opens the NVIDIA driver library at runtime (`nvcuda.dll` on Windows, `libcuda.so.1`/`libcuda.so` on Linux) with `libloading` and resolves the `cu*` entry points it needs. The only runtime prerequisite is an installed NVIDIA driver.
